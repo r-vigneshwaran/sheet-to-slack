@@ -1,0 +1,211 @@
+{
+  "name": "sheet-to-slack",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1YQwVDkgLtCPfkP_7EfPxsPLMq3E2s21Ba7Tv1KiJPYs",
+          "mode": "list",
+          "cachedResultName": "Time Management",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1YQwVDkgLtCPfkP_7EfPxsPLMq3E2s21Ba7Tv1KiJPYs/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ new Date().toLocaleString('default', { month: 'long' }).toLowerCase() + '-' + new Date().getFullYear().toString().slice(-2) }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "da621e01-c2ca-4341-a2f6-20eeab8fe94e",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "hW5sbLuaQVgEHzP8",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7dacb722-21ce-40c3-9616-bde9a200dfb0",
+      "name": "Daily Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get today's date in MM/DD/YYYY format\nconst today = new Date();\n// const todayStr = `${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`;\nconst todayStr = `11/7/2025`;\n\n// Filter items that match today's date\nconst result = $input.all().filter(item => item.json.Date === todayStr);\n\n// (Optional) Add a new field if needed\nfor (const item of result) {\n  item.json.myNewField = 1;\n}\n\nreturn result;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "dfba01c2-3312-4aa6-9153-399b2dcaa01b",
+      "name": "Get Today Entries"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "claude-3-7-sonnet-20250219",
+          "mode": "list",
+          "cachedResultName": "claude-3-7-sonnet-20250219"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Summarize the following list of project timesheet entries by project and nature of work.\n\nReturn the summary in this exact format:\nDate: {Date}\n\n1. {Project}: {Concise summary of work done}: {Total time taken in hours}\n2. {Project}: {Concise summary of work done}: {Total time taken in hours}\n...\n\nIf multiple entries exist for the same project on the same date, combine them into one concise summary and sum up the total time.\n\nData:\n{{JSON.stringify($input.all().map(i => i.json))}}\n"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.anthropic",
+      "typeVersion": 1,
+      "position": [
+        592,
+        0
+      ],
+      "id": "f6efdabe-0833-4221-8699-43e1baa79b68",
+      "name": "Summarise with AI",
+      "executeOnce": true,
+      "credentials": {
+        "anthropicApi": {
+          "id": "lJ44bLgomhWToycx",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const summaries = $input.all().map(item => item.json.content[0].text);\n\n// Combine them into one formatted message\nconst message = summaries\n  .map(text => text.trim())\n  .join(\"\\n\\n---\\n\\n\"); // separator between summaries\n\nreturn [{ json: { summary: message } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        0
+      ],
+      "id": "da04e548-0fda-43f6-be64-00bcc34721e7",
+      "name": "Format"
+    },
+    {
+      "parameters": {
+        "sendTo": "vigneshwaran-dev-aaaaqvo6wkn2a2dum6tkuht644@makoitlab.slack.com",
+        "subject": "=Daily Timesheet Summary - {{$now.format('dd-MM-yyyy')}}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333;\">\n  <h2 style=\"color: #2C3E50; border-bottom: 2px solid #f0f0f0; padding-bottom: 8px;\">\n    🕒 Daily Timesheet Summary\n  </h2>\n\n  <div style=\"margin-top: 16px;\">\n    {{$json.summary\n      .replace(/^Date:/gm, '<strong style=\"color:#34495E;\">Date:</strong>')\n      .replace(/\\n\\d+\\./g, match => `<br><strong style=\"color:#3498DB;\">${match}</strong>`)\n      .replace(/: ([^:]+): ([\\d.]+ hours?)/g, ': <em>$1</em>: <strong style=\"color:#27AE60;\">$2</strong>')\n      .replace(/\\n/g, '<br>')}}\n  </div>\n\n  <br>\n  <div style=\"font-size: 12px; color: #888; border-top: 1px solid #eee; padding-top: 8px;\">\n    Sent automatically via Timesheet Bot\n  </div>\n</div>\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "ca6b4d5f-56d5-4dbe-bc0f-f8bd20e31633",
+      "name": "Send to Slack",
+      "webhookId": "a4ae415a-36a8-4f95-b496-5bb2e7377352",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "oQJM0exOPamWkAT8",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Get Today Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Today Entries": {
+      "main": [
+        [
+          {
+            "node": "Summarise with AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise with AI": {
+      "main": [
+        [
+          {
+            "node": "Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Slack": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "18b686f0-9488-4f2d-a153-2945e170c641",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "128001f09e424576ad17083f7d7e610dd86b6747e23f44695be03ca0a395df44"
+  },
+  "id": "dVBEWbBDdFEkfNg9",
+  "tags": []
+}
